@@ -205,6 +205,19 @@ textarea::placeholder{color:#6f678c}
 .modal .learn{margin-top:14px;width:100%;justify-content:center}
 .modal .learn.done{background:rgba(52,211,153,.2);color:#d1fae5;box-shadow:none}
 
+
+/* ---------- camera ---------- */
+.camcard{margin-top:22px;border:1px solid rgba(139,92,246,.3);background:linear-gradient(165deg,rgba(139,92,246,.10),rgba(0,0,0,.22));border-radius:18px;padding:16px}
+#camWrap{display:none;margin-top:12px}
+#camWrap video{width:100%;max-width:420px;border-radius:14px;background:#000;display:block;margin:0 auto}
+.camrow{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.camrow img{width:88px;height:88px;object-fit:cover;border-radius:12px;background:#fff;border:2px solid var(--gold)}
+.camrow b{font-size:20px;font-weight:800;display:block}
+.camrow .sl{font-size:12.5px;color:var(--dim);font-weight:600}
+.cammsg{text-align:center;font-size:13.5px;font-weight:700;margin-top:10px;color:var(--dim)}
+.cammsg b{color:var(--gold)}
+.camok{color:var(--ok)!important}
+
 /* ---------- footer ---------- */
 footer{margin-top:auto;border-top:1px solid var(--line);padding:26px 0 34px;margin-top:20px;text-align:center}
 footer .dev{font-size:15px;font-weight:800;color:var(--txt)}
@@ -367,6 +380,19 @@ footer p{font-size:12.5px;color:var(--dim);margin-top:6px}
     </div>
     <button class="btn g" id="qRestart">↻ جولة جديدة</button>
     <div class="best" id="qBest"></div>
+    <div class="camcard">
+      <h3 style="margin-bottom:4px">🎥 تمرين بالكاميرا <span class="tag" style="font-size:11px">تجريبي</span></h3>
+      <p style="font-size:13px;color:var(--dim)">افتح الكاميرا واعمل الإشارة اللي بتظهرلك. التعرف بيعدّ صوابع الإيد، فمش دقيق ١٠٠٪ وممكن يتأثر بالإضاءة وزاوية الإيد.</p>
+      <button class="btn p sm" id="camBtn" style="margin-top:10px">▶ ابدأ الكاميرا</button>
+      <div id="camWrap">
+        <video id="cam" playsinline muted autoplay></video>
+        <div class="camrow">
+          <img id="camRef" alt="الإشارة المطلوبة">
+          <div><b id="camQ">—</b><div class="sl" id="camSeen">لسه ما شفتش إيد</div></div>
+        </div>
+        <div class="cammsg" id="camMsg"></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -791,6 +817,93 @@ function nextQ(){
   });
 }
 $('#qRestart').onclick=newRound;
+
+/* ===== camera practice (phase 2, تجريبي) ===== */
+let camStream=null, hl=null, camRAF=0, camTarget=null, camHold=0, camWin=0, camLast=0;
+const CAM_SET=[0,1,2,3,4,5];
+const NUM_BY_C={}; NUM.forEach(o=>NUM_BY_C[o.c]=o);
+function camMsg(t){ $('#camMsg').innerHTML=t; }
+function camStop(){
+  if(camRAF) cancelAnimationFrame(camRAF); camRAF=0;
+  if(camStream){ camStream.getTracks().forEach(t=>t.stop()); camStream=null; }
+  $('#camWrap').style.display='none'; $('#camBtn').textContent='▶ ابدأ الكاميرا';
+}
+function countFingers(lm){
+  const y=[...lm].map(p=>p.y), x=[...lm].map(p=>p.x);
+  let n=0;
+  const pairs=[[8,6],[12,10],[16,14],[20,18]];
+  for(const [tip,pip] of pairs){ if(y[tip]<y[pip]-0.015) n++; }
+  const spread=Math.abs(x[4]-x[17]);
+  const thumbUp=Math.abs(x[4]-x[3])>0.035 && (y[4]<y[3]-0.01 || spread>0.16);
+  return {n, thumb:thumbUp};
+}
+function camNext(){
+  camTarget=CAM_SET[Math.floor(Math.random()*CAM_SET.length)];
+  camHold=0;
+  const o=NUM_BY_C[String(camTarget)];
+  $('#camRef').src=IMG(o.f); $('#camRef').alt='إشارة رقم '+camTarget;
+  $('#camQ').textContent='اعمل رقم '+camTarget+' بالإشارة';
+  $('#camSeen').textContent='لسه ما شفتش إيد';
+}
+function camLoop(){
+  const v=$('#cam');
+  const step=()=>{
+    if(!camStream||!hl) return;
+    camRAF=requestAnimationFrame(step);
+    const now=performance.now();
+    if(now-camLast<90) return;
+    camLast=now;
+    let res=null;
+    try{ res=hl.detectForVideo(v,now); }catch(e){ return; }
+    const hands=res&&res.landmarks?res.landmarks:[];
+    if(!hands.length){ $('#camSeen').textContent='لسه ما شفتش إيد'; camHold=0; return; }
+    const f=countFingers(hands[0]);
+    const shown=f.n===0&&!f.thumb?0:f.n;
+    $('#camSeen').textContent='شايف '+shown+' صوابع'+(f.thumb&&f.n>0?' + الإبهام':'');
+    if(shown===camTarget){
+      camHold+=90;
+      if(camHold>600){
+        camWin++; camMsg('<span class="camok">✓ صح! جبت '+camWin+' إشارة صح</span>');
+        camHold=0; setTimeout(camNext,700);
+      }
+    } else camHold=0;
+  };
+  step();
+}
+async function camStart(){
+  if(camStream){ camStop(); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ camMsg('المتصفح ده مش بيدعم الكاميرا.'); return; }
+  $('#camWrap').style.display='block';
+  camMsg('بفتح الكاميرا…');
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  }catch(e){ camMsg('مش قادر أفتح الكاميرا — لازم تسمح للموقع بالوصول للكاميرا من إعدادات المتصفح.'); return; }
+  const v=$('#cam'); v.srcObject=camStream; try{ await v.play(); }catch(e){}
+  $('#camBtn').textContent='■ وقف الكاميرا';
+  if(!hl){
+    camMsg('بحمّل مكتبة التعرف (MediaPipe)… أول مرة بس');
+    try{
+      const mod=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+      const fs=await mod.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      hl=await mod.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:1});
+    }catch(e){ camMsg('مكتبة التعرف مش اتحمّلت — اتأكد من النت وجرّب تاني.'); return; }
+  }
+  camMsg('ابدأ اعمل الإشارة اللي فوق 👆');
+  camNext(); camLoop();
+}
+$('#camBtn').onclick=camStart;
+window.__camTest=async function(srcUrl){
+  const mod=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const fs=await mod.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const det=await mod.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'IMAGE',numHands:1});
+  const im=new Image(); im.crossOrigin='anonymous'; im.src=srcUrl;
+  await new Promise((r,j)=>{im.onload=r;im.onerror=()=>j(new Error('img'));});
+  const res=det.detect(im);
+  if(!res.landmarks||!res.landmarks.length) return {hands:0};
+  const f=countFingers(res.landmarks[0]);
+  return {hands:res.landmarks.length, n:f.n, thumb:f.thumb};
+};
+
 updBest();
 
 </script>
