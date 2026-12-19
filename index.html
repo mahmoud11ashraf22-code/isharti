@@ -382,7 +382,7 @@ footer p{font-size:12.5px;color:var(--dim);margin-top:6px}
     <div class="best" id="qBest"></div>
     <div class="camcard">
       <h3 style="margin-bottom:4px">🎥 تمرين بالكاميرا <span class="tag" style="font-size:11px">تجريبي</span></h3>
-      <p style="font-size:13px;color:var(--dim)">افتح الكاميرا واعمل الإشارة اللي بتظهرلك. التعرف بيعدّ صوابع الإيد، فمش دقيق ١٠٠٪ وممكن يتأثر بالإضاءة وزاوية الإيد.</p>
+      <p style="font-size:13px;color:var(--dim)">افتح الكاميرا واعمل الإشارة اللي بتظهرلك. التعرف حاليًا على الأرقام من 0 لـ 3 بس، وبيعتمد على عدّ الصوابع المفرودة — مش دقيق ١٠٠٪ وممكن يتأثر بالإضاءة وزاوية الإيد. لو الإيد مقلوبة أو بعيدة ممكن يغلط.</p>
       <button class="btn p sm" id="camBtn" style="margin-top:10px">▶ ابدأ الكاميرا</button>
       <div id="camWrap">
         <video id="cam" playsinline muted autoplay></video>
@@ -820,7 +820,7 @@ $('#qRestart').onclick=newRound;
 
 /* ===== camera practice (phase 2, تجريبي) ===== */
 let camStream=null, hl=null, camRAF=0, camTarget=null, camHold=0, camWin=0, camLast=0;
-const CAM_SET=[0,1,2,3,4,5];
+const CAM_SET=[0,1,2,3];
 const NUM_BY_C={}; NUM.forEach(o=>NUM_BY_C[o.c]=o);
 function camMsg(t){ $('#camMsg').innerHTML=t; }
 function camStop(){
@@ -829,13 +829,13 @@ function camStop(){
   $('#camWrap').style.display='none'; $('#camBtn').textContent='▶ ابدأ الكاميرا';
 }
 function countFingers(lm){
-  const y=[...lm].map(p=>p.y), x=[...lm].map(p=>p.x);
+  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0));
+  const w=lm[0];
+  const ratios=[[8,6],[12,10],[16,14],[20,18]].map(([t,p])=>d(lm[t],w)/Math.max(1e-6,d(lm[p],w)));
+  const mn=Math.min(...ratios);
   let n=0;
-  const pairs=[[8,6],[12,10],[16,14],[20,18]];
-  for(const [tip,pip] of pairs){ if(y[tip]<y[pip]-0.015) n++; }
-  const spread=Math.abs(x[4]-x[17]);
-  const thumbUp=Math.abs(x[4]-x[3])>0.035 && (y[4]<y[3]-0.01 || spread>0.16);
-  return {n, thumb:thumbUp};
+  for(const r of ratios){ if(r-mn>0.25 && r>1.15) n++; }
+  return {n};
 }
 function camNext(){
   camTarget=CAM_SET[Math.floor(Math.random()*CAM_SET.length)];
@@ -858,8 +858,8 @@ function camLoop(){
     const hands=res&&res.landmarks?res.landmarks:[];
     if(!hands.length){ $('#camSeen').textContent='لسه ما شفتش إيد'; camHold=0; return; }
     const f=countFingers(hands[0]);
-    const shown=f.n===0&&!f.thumb?0:f.n;
-    $('#camSeen').textContent='شايف '+shown+' صوابع'+(f.thumb&&f.n>0?' + الإبهام':'');
+    const shown=f.n;
+    $('#camSeen').textContent='شايف '+shown+' صوابع';
     if(shown===camTarget){
       camHold+=90;
       if(camHold>600){
