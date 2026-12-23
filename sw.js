@@ -1,5 +1,5 @@
-const CACHE='isharti-v2';
-const CORE=['./','./index.html','./style.css','./ax1.js','./c2.js','./app-3.js','./d1.js','./d2.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE='isharti-v3';
+const CORE=['./','./index.html','./style.css','./ax1.js','./c2.js','./a3b.js','./d1.js','./d2.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()).catch(()=>self.skipWaiting()));
 });
